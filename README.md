@@ -1,0 +1,71 @@
+# Skymount Seller Inquiry Review & CRM Intake Service
+
+A small, grounded backend service that reviews untrusted seller inquiries against approved Skymount policy documents (`DOC 01`–`DOC 04`, excluding obsolete `DOC 05`), enforces explicit human approval on the server, and saves leads idempotently to a standalone mock CRM.
+
+## Quick Setup (5 Commands)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+# Edit .env to set ANTHROPIC_API_KEY (for live Claude runs)
+python -m src.mock_crm        # Terminal 1: starts Mock CRM on http://127.0.0.1:8001
+python -m src.app             # Terminal 2: starts Intake App on http://127.0.0.1:8000
+```
+
+Open `http://127.0.0.1:8000/` for the bare HTML operator UI, or call the JSON API under `/api/*`.
+
+## Run Automated Tests (Offline, No API Key Required)
+
+```bash
+pytest
+```
+
+All tests run with `MODEL_PROVIDER=stub` against ephemeral local SQLite databases and real local HTTP mock CRM instances.
+
+## Testing Mock CRM Failure Modes (`CRM_FAULT`)
+
+Restart Terminal 1 with any of the four supported `CRM_FAULT` values:
+
+```bash
+CRM_FAULT=none python -m src.mock_crm
+CRM_FAULT=error python -m src.mock_crm
+CRM_FAULT=timeout_before_save python -m src.mock_crm
+CRM_FAULT=timeout_after_save python -m src.mock_crm
+```
+
+After a `timeout_after_save` failure, restart the mock CRM with `CRM_FAULT=none` and click **Retry Save to CRM** (or re-POST `/api/drafts/{draft_id}/submit`): the CRM returns the existing `lead_id` without creating a duplicate record.
+
+## Live Claude Evaluation (`eval_results.json`)
+
+With `MODEL_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` set in `.env`:
+
+```bash
+python eval.py
+```
+
+This runs Inquiries A–F against Anthropic Claude and writes `eval_results.json` containing retrieved document IDs, structured model output, proposed CRM records, and token usage.
+
+## Address Normalization Rule
+
+Trim leading/trailing whitespace, lowercase, remove punctuation (`.`, `,`, `#`, `-`, `/`), collapse internal whitespace to single spaces, and expand common US street suffixes (`St` → `street`, `Ave` → `avenue`, `Rd` → `road`, `Ln` → `lane`, `Ct` → `court`, `Blvd` → `boulevard`, `Dr` → `drive`) plus `Ohio` → `oh`; then SHA-256 hash `(normalized_address, normalized_city, normalized_state)` as the unique deduplication key in SQLite.
+
+## Project Layout
+
+```text
+├── docs/                  # Policy packet: DOC_01.json ... DOC_05.json
+├── src/
+│   ├── config.py          # Single source of truth for env vars and constants
+│   ├── errors.py          # Consistent AppError hierarchy
+│   ├── models.py          # Pydantic schemas for extraction, drafts, and CRM records
+│   ├── retrieval.py       # Strict 'Approved current' filter + keyword retriever
+│   ├── llm_client.py      # Anthropic Messages API (tool use) + offline test stub
+│   ├── approval.py        # Server-side SQLite draft store + SHA-256 record hash
+│   ├── crm_client.py      # Resilient HTTP client with timeout/error classification
+│   ├── app.py             # Main FastAPI service (JSON API + bare HTML UI)
+│   └── mock_crm.py        # Standalone Mock CRM HTTP service + SQLite persistence
+├── tests/                 # Behavioral pytest suite (offline, no API key)
+├── eval.py                # Live Claude evaluation runner for Inquiries A-F
+├── ARCHITECTURE.md        # One-page architecture & trade-offs note
+└── .env.example           # Environment template (no secrets)
+```
