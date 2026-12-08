@@ -1,0 +1,10 @@
+[project]
+name = "skymount-intake-service"
+version = "1.0.0"
+description = "Grounded seller inquiry review and human-approved CRM intake service for Skymount"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-v"

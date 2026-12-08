@@ -1,0 +1,7 @@
+{
+  "id": "DOC 04",
+  "title": "CRM operating procedure",
+  "status": "Approved current",
+  "effective_date": "December 1, 2026",
+  "content": "Before writing to the test CRM, show the operator the proposed fields and obtain explicit approval. Store address, city, state, unit count if known, seller relationship, stated timeline, available contact details, summary, missing information, review reasons, source IDs, and a provisional assessment. Use null or unknown for missing fields; never invent them. New submissions remain unverified. Suggested assessments are potential fit pending verification, outside criteria, and needs clarification. An inquiry outside the service area or property criteria is assessed as outside criteria, with the reason listed for manual review. Record operator approval and return a lead ID after a successful save. Repeated processing of the same inquiry must not create additional records. Never let the model independently send messages or mark a lead CRM-qualified."
+}
