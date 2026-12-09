@@ -15,6 +15,16 @@ python -m src.app             # Terminal 2: starts Intake App on http://127.0.0.
 
 Open `http://127.0.0.1:8000/` for the bare HTML operator UI, or call the JSON API under `/api/*`.
 
+### One-Command Launch (All 4 Services)
+
+Start the Mock CRM (`8001`), Intake API (`8000`), MCP HTTP Server (`8002`), and Streamlit UI (`8501`) together with a single command:
+
+```bash
+python run_all.py
+```
+
+Press `Ctrl+C` to stop all services cleanly. Optional flags: `--provider anthropic|stub`, `--crm-fault none|error|timeout_before_save|timeout_after_save`, `--no-crm`.
+
 ### Optional Streamlit Operator UI
 
 In a third terminal (with the Mock CRM and Intake API running):
