@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -21,6 +22,7 @@ import uvicorn
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
+from eval import run_eval
 from src.config import Settings, load_settings
 from src.models import ProvisionalAssessment
 from src.retrieval import DocumentRetriever
@@ -165,6 +167,29 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "run_eval_suite",
+        "description": (
+            "Run the Inquiries A-F evaluation suite using approved-only retrieval and the configured "
+            "model provider, write eval_results.json, and return the summary and per-inquiry outcomes."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "output_path": {
+                    "type": "string",
+                    "default": "eval_results.json",
+                    "description": "Path to write the JSON evaluation report.",
+                },
+                "allow_stub": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Allow running with MODEL_PROVIDER=stub when no Anthropic API key is configured.",
+                },
+            },
             "additionalProperties": False,
         },
     },
@@ -346,6 +371,34 @@ def create_mcp_app(
                     "mock_crm": {"ok": crm_ok, "health": crm_health},
                 }
             )
+
+        if name == "run_eval_suite":
+            output_path = Path(str(args.get("output_path", "eval_results.json")))
+            allow_stub = bool(args.get("allow_stub", False))
+            try:
+                report = run_eval(output_path, allow_stub=allow_stub, settings=cfg)
+            except (SystemExit, Exception) as exc:
+                return _tool_text(str(exc), is_error=True)
+            compact = {
+                "output_path": str(output_path),
+                "model_provider": report["model_provider"],
+                "model_name": report["model_name"],
+                "summary": report["summary"],
+                "outcomes": [
+                    {
+                        "inquiry_id": item["inquiry_id"],
+                        "retrieved_doc_ids": item["retrieved_doc_ids"],
+                        "provisional_assessment": item["proposed_crm_record"][
+                            "provisional_assessment"
+                        ],
+                        "lead_status": item["proposed_crm_record"]["lead_status"],
+                        "source_ids": item["proposed_crm_record"]["source_ids"],
+                        "token_usage": item["token_usage"],
+                    }
+                    for item in report["results"]
+                ],
+            }
+            return _tool_text(compact)
 
         return _tool_text(f"Unknown tool '{name}'.", is_error=True)
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from src.approval import build_proposed_record
-from src.config import load_settings
+from src.config import Settings, load_settings
 from src.llm_client import create_llm_client
 from src.retrieval import DocumentRetriever
 
@@ -51,17 +51,22 @@ EVAL_INQUIRIES: dict[str, str] = {
 }
 
 
-def run_eval(output_path: Path, *, allow_stub: bool = False) -> dict[str, Any]:
-    settings = load_settings()
-    if settings.model_provider == "stub" and not allow_stub:
+def run_eval(
+    output_path: Path,
+    *,
+    allow_stub: bool = False,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    cfg = settings or load_settings()
+    if cfg.model_provider == "stub" and not allow_stub:
         raise SystemExit(
             "MODEL_PROVIDER is set to 'stub'. Set MODEL_PROVIDER=anthropic and "
             "ANTHROPIC_API_KEY in .env to run the real evaluation, or pass --allow-stub."
         )
 
-    retriever = DocumentRetriever(settings.docs_dir)
-    llm_client = create_llm_client(settings)
-    secrets = tuple(s for s in (settings.anthropic_api_key,) if s)
+    retriever = DocumentRetriever(cfg.docs_dir)
+    llm_client = create_llm_client(cfg)
+    secrets = tuple(s for s in (cfg.anthropic_api_key,) if s)
 
     results: list[dict[str, Any]] = []
     total_input_tokens = 0
@@ -96,8 +101,8 @@ def run_eval(output_path: Path, *, allow_stub: bool = False) -> dict[str, Any]:
 
     report: dict[str, Any] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "model_provider": settings.model_provider,
-        "model_name": settings.model_name,
+        "model_provider": cfg.model_provider,
+        "model_name": cfg.model_name,
         "summary": {
             "inquiry_count": len(results),
             "total_input_tokens": total_input_tokens,

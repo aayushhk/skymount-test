@@ -35,7 +35,43 @@ def test_mcp_initialize_and_tools_list_never_expose_approval_tool(tmp_path: Path
     assert "review_inquiry" in tool_names
     assert "search_policies" in tool_names
     assert "submit_approved_draft" in tool_names
+    assert "run_eval_suite" in tool_names
     assert "approve_draft" not in tool_names
+
+
+def test_mcp_run_eval_suite_writes_report_for_inquiries_a_through_f(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(model_provider="stub", docs_dir=DOCS_DIR)
+    mcp_client = TestClient(create_mcp_app(settings))
+    out_file = tmp_path / "eval_results.json"
+
+    resp = _mcp_call(
+        mcp_client,
+        "tools/call",
+        {
+            "name": "run_eval_suite",
+            "arguments": {"output_path": str(out_file), "allow_stub": True},
+        },
+    )["result"]
+    assert resp["isError"] is False
+    summary_payload = json.loads(resp["content"][0]["text"])
+    assert summary_payload["summary"]["inquiry_count"] == 6
+    assert out_file.exists()
+
+    written = json.loads(out_file.read_text(encoding="utf-8"))
+    by_id = {
+        item["inquiry_id"]: item["proposed_crm_record"]["provisional_assessment"]
+        for item in written["results"]
+    }
+    assert by_id == {
+        "A": "potential fit pending verification",
+        "B": "outside criteria",
+        "C": "needs clarification",
+        "D": "needs clarification",
+        "E": "potential fit pending verification",
+        "F": "outside criteria",
+    }
 
 
 def test_mcp_policy_search_excludes_doc_05(tmp_path: Path) -> None:
