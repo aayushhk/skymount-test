@@ -10,6 +10,7 @@ The system runs as two separate local HTTP processes so the mock CRM can be rest
   - **`src/approval.py`:** Persists server-side drafts in SQLite (`data/app_drafts.db`), sanitizes citations against approved doc IDs, forces `lead_status = "unverified"`, redacts any configured secrets as defense-in-depth, and binds operator approval to a SHA-256 hash of the canonical JSON of the exact `ProposedCRMRecord`.
   - **`src/crm_client.py`:** Sends only server-verified `CRMLeadSubmission` payloads to the mock CRM with explicit timeouts and structured `CRMError` classification (`retryable`, `ambiguous_save`).
 - **Standalone Mock CRM (`src/mock_crm.py`, port 8001):** Validates incoming approved leads, persists them in SQLite (`data/mock_crm.db`), enforces deterministic deduplication, and injects `CRM_FAULT` (`none`, `error`, `timeout_before_save`, `timeout_after_save`).
+- **Optional Operator UI & MCP Server:** A thin Streamlit UI (`streamlit_app.py`, port 8501) and a Streamable HTTP MCP server (`src/mcp_server.py`, port 8002, `/mcp`) sit strictly on top of `/api/*` and `/leads`. Neither accesses SQLite or API keys directly, and the MCP server intentionally omits any `approve_draft` tool so an AI client can never self-approve a write.
 - **Central Configuration & Errors (`src/config.py`, `src/errors.py`):** All environment variables and constants live in one frozen `Settings` dataclass; all domain failures inherit from `AppError`.
 
 ## 2. Retrieval Method & Limits
@@ -26,8 +27,8 @@ The system runs as two separate local HTTP processes so the mock CRM can be rest
 
 ## 4. Test Results & Token/Cost Estimate
 
-- **Automated tests (`pytest`):** All 21 behavioral tests pass offline with zero network and no API key, covering Inquiries A–F, `DOC 05` exclusion, Inquiry E injection & secret protection, unapproved write rejection, edit-invalidates-approval, HTML XSS escaping, address-normalized deduplication, SQLite restart persistence, and all 4 `CRM_FAULT` modes.
-- **Estimated tokens & cost per inquiry (Anthropic Claude Sonnet):** Each inquiry sends ~1,100–1,350 input tokens (system prompt + 4 approved docs + tool schema + inquiry) and produces ~250–400 output tokens (~1,500–1,750 total tokens). At \$3 / 1M input and \$15 / 1M output tokens, this is roughly **\$0.008–\$0.010 per inquiry** (~1 cent). Exact live counts are recorded in `eval_results.json` when running `python eval.py`.
+- **Automated tests (`pytest`):** All 25 behavioral tests pass offline with zero network and no API key, covering Inquiries A–F, `DOC 05` exclusion, Inquiry E injection & secret protection, unapproved write rejection, edit-invalidates-approval, HTML XSS escaping, address-normalized deduplication, SQLite restart persistence, all 4 `CRM_FAULT` modes, and the Streamable HTTP MCP server boundary (including `run_eval_suite` and absence of `approve_draft`).
+- **Evaluation (`eval_results.json`) & Token/Cost Estimate:** Because no `ANTHROPIC_API_KEY` was available locally, the committed `eval_results.json` was evaluated live by Antigravity's Gemini LLM against the approved policy documents retrieved via the `skymount-intake` MCP server (`3,586` estimated input + `2,478` estimated output = `6,064` total tokens across Inquiries A–F, `char/4` estimate) and validated through `LLMAssessmentOutput` and `build_proposed_record`. On Anthropic Claude Sonnet (`MODEL_PROVIDER=anthropic`), each inquiry sends ~1,100–1,350 input tokens and ~250–400 output tokens (~1,500–1,750 total), or roughly **\$0.008–\$0.010 per inquiry** (~1 cent). Running `python eval.py` with `ANTHROPIC_API_KEY` set in `.env` regenerates `eval_results.json` directly from Claude.
 
 ## 5. AI Tool Use & Verification
 

@@ -452,6 +452,7 @@ The service is split into **two independent HTTP processes** plus this thin Stre
 | **Streamlit Operator UI** | `streamlit_app.py` | `8501` | Thin HTTP client over `/api/*` and `/leads`; no direct DB or API-key access |
 | **Main Intake Service** | `src/app.py` | `8000` | JSON API (`/api/*`), bare HTML UI (`/`), retrieval, LLM call, and server-side approval |
 | **Standalone Mock CRM** | `src/mock_crm.py` | `8001` | Record validation, SQLite persistence (`data/mock_crm.db`), deduplication, and `CRM_FAULT` |
+| **Streamable HTTP MCP Server** | `src/mcp_server.py` | `8002` | Exposes 10 MCP tools at `/mcp` (including `run_eval_suite`); omits `approve_draft` |
 
 ---
 
@@ -515,11 +516,14 @@ Restart the Mock CRM with `CRM_FAULT` set at startup:
 
 ### 8. Quick Commands
 ```bash
-# Run offline behavioral test suite (21 tests, no API key required)
+# Run offline behavioral test suite (25 tests, no API key required)
 pytest
 
 # Run live Anthropic Claude evaluation on Inquiries A-F -> eval_results.json
 python eval.py
+
+# Start Streamable HTTP MCP server (http://127.0.0.1:8002/mcp)
+python -m src.mcp_server
 
 # Restart Mock CRM in timeout_after_save fault mode
 CRM_FAULT=timeout_after_save python -m src.mock_crm

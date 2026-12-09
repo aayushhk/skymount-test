@@ -52,7 +52,7 @@ Or add to Claude Desktop / MCP JSON config:
 }
 ```
 
-**Security boundary:** No `approve_draft` tool is exposed over MCP. Claude can search approved policies, review inquiries into unapproved drafts, edit drafts (which resets approval), inspect CRM leads, and submit a draft *only* after a human operator has explicitly approved its exact `record_hash`.
+**Security boundary:** 10 tools are exposed (`list_approved_policies`, `search_policies`, `review_inquiry`, `list_drafts`, `get_draft`, `update_draft`, `submit_approved_draft`, `list_crm_leads`, `check_system_health`, `run_eval_suite`). No `approve_draft` tool is exposed over MCP — a human operator must explicitly approve each exact `record_hash` before any CRM write succeeds.
 
 ## Run Automated Tests (Offline, No API Key Required)
 
@@ -92,6 +92,7 @@ Trim leading/trailing whitespace, lowercase, remove punctuation (`.`, `,`, `#`, 
 ## Project Layout
 
 ```text
+├── assets/                # Skymount logo for Streamlit UI
 ├── docs/                  # Policy packet: DOC_01.json ... DOC_05.json
 ├── src/
 │   ├── config.py          # Single source of truth for env vars and constants
@@ -102,9 +103,12 @@ Trim leading/trailing whitespace, lowercase, remove punctuation (`.`, `,`, `#`, 
 │   ├── approval.py        # Server-side SQLite draft store + SHA-256 record hash
 │   ├── crm_client.py      # Resilient HTTP client with timeout/error classification
 │   ├── app.py             # Main FastAPI service (JSON API + bare HTML UI)
-│   └── mock_crm.py        # Standalone Mock CRM HTTP service + SQLite persistence
-├── tests/                 # Behavioral pytest suite (offline, no API key)
-├── eval.py                # Live Claude evaluation runner for Inquiries A-F
+│   ├── mock_crm.py        # Standalone Mock CRM HTTP service + SQLite persistence
+│   └── mcp_server.py      # Streamable HTTP MCP server (POST /mcp, port 8002)
+├── tests/                 # Behavioral pytest suite (25 tests, offline, no API key)
+├── streamlit_app.py       # Optional thin Streamlit operator UI (port 8501)
+├── eval.py                # Evaluation runner for Inquiries A-F
+├── eval_results.json      # Evaluation output for Inquiries A-F
 ├── ARCHITECTURE.md        # One-page architecture & trade-offs note
 └── .env.example           # Environment template (no secrets)
 ```
