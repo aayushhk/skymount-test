@@ -8,6 +8,7 @@ and never accesses model API keys.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -15,6 +16,16 @@ import streamlit as st
 
 DEFAULT_APP_URL = os.getenv("APP_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 DEFAULT_CRM_URL = os.getenv("CRM_BASE_URL", "http://127.0.0.1:8001").rstrip("/")
+LOGO_URL = (
+    "https://mlbkl4hvb4ly.i.optimole.com/w:231/h:61/q:mauto/f:best/"
+    "https://skymountbuyshouses.com/wp-content/uploads/2025/06/"
+    "skymountbuyshousesoriginalsize-1-768x205-1_01.webp"
+)
+LOCAL_LOGO_PATH = Path(__file__).resolve().parent / "assets" / "skymount_logo.png"
+
+
+def _logo_source() -> str:
+    return str(LOCAL_LOGO_PATH) if LOCAL_LOGO_PATH.exists() else LOGO_URL
 
 ASSESSMENT_OPTIONS = [
     "potential fit pending verification",
@@ -95,7 +106,8 @@ def _api_request(
 
 
 def _render_sidebar(app_url: str, crm_url: str) -> tuple[str, str]:
-    st.sidebar.title("Skymount Controls")
+    st.sidebar.image(_logo_source(), width=210)
+    st.sidebar.title("Controls")
     app_url = st.sidebar.text_input("Intake API URL", value=app_url).rstrip("/")
     crm_url = st.sidebar.text_input("Mock CRM URL", value=crm_url).rstrip("/")
 
@@ -498,9 +510,14 @@ CRM_FAULT=timeout_after_save python -m src.mock_crm
 def main() -> None:
     st.set_page_config(
         page_title="Skymount Seller Inquiry Operator UI",
+        page_icon=_logo_source(),
         layout="wide",
     )
-    st.title("Skymount Seller Inquiry Review & CRM Intake")
+    logo_col, title_col = st.columns([1, 4], vertical_alignment="center")
+    with logo_col:
+        st.image(_logo_source(), width=231)
+    with title_col:
+        st.title("Seller Inquiry Review & CRM Intake")
 
     app_url, crm_url = _render_sidebar(DEFAULT_APP_URL, DEFAULT_CRM_URL)
 
