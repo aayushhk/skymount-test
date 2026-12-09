@@ -353,6 +353,13 @@ def _render_draft_workspace(app_url: str, draft_id: str) -> None:
             st.rerun()
 
 
+def _md_cell(value: object) -> str:
+    """Escape a cell value for safe rendering inside a Markdown table."""
+    if value is None:
+        return "-"
+    return str(value).replace("|", "\\|").replace("\n", " ").strip() or "-"
+
+
 def _render_crm_inspector(crm_url: str) -> None:
     st.subheader("Mock CRM Stored Leads (Read-Only)")
     if st.button("Refresh CRM Leads"):
@@ -368,25 +375,124 @@ def _render_crm_inspector(crm_url: str) -> None:
         st.info("No leads saved in the mock CRM yet.")
         return
 
-    summary_rows = [
-        {
-            "lead_id": item["lead_id"],
-            "address": item["record"].get("address"),
-            "city": item["record"].get("city"),
-            "state": item["record"].get("state"),
-            "unit_count": item["record"].get("unit_count"),
-            "assessment": item["record"].get("provisional_assessment"),
-            "lead_status": item["record"].get("lead_status"),
-            "approved_by": item["record"].get("approved_by"),
-            "created_at": item["created_at"],
-        }
-        for item in leads
-    ]
-    st.dataframe(summary_rows, use_container_width=True)
+    header = (
+        "| Lead ID | Address | City | State | Units | Assessment | Status | Approved By | Created At |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+    )
+    rows = []
+    for item in leads:
+        rec = item["record"]
+        rows.append(
+            "| "
+            + " | ".join(
+                [
+                    f"`{_md_cell(item['lead_id'])}`",
+                    _md_cell(rec.get("address")),
+                    _md_cell(rec.get("city")),
+                    _md_cell(rec.get("state")),
+                    _md_cell(rec.get("unit_count")),
+                    _md_cell(rec.get("provisional_assessment")),
+                    f"`{_md_cell(rec.get('lead_status'))}`",
+                    _md_cell(rec.get("approved_by")),
+                    _md_cell(item.get("created_at")),
+                ]
+            )
+            + " |"
+        )
+    st.markdown("\n".join([header, *rows]))
 
+    st.markdown("#### Full Persisted Records")
     for item in leads:
         with st.expander(f"{item['lead_id']} — {item['record'].get('address') or 'No address'}"):
             st.json(item)
+
+
+def _render_documentation() -> None:
+    st.subheader("Skymount Intake Service Documentation")
+    st.markdown(
+        """
+### 1. System Architecture
+The service is split into **two independent HTTP processes** plus this thin Streamlit UI so the mock CRM can be restarted with different `CRM_FAULT` modes without affecting the intake backend:
+
+| Component | Module | Port | Responsibility |
+| --- | --- | --- | --- |
+| **Streamlit Operator UI** | `streamlit_app.py` | `8501` | Thin HTTP client over `/api/*` and `/leads`; no direct DB or API-key access |
+| **Main Intake Service** | `src/app.py` | `8000` | JSON API (`/api/*`), bare HTML UI (`/`), retrieval, LLM call, and server-side approval |
+| **Standalone Mock CRM** | `src/mock_crm.py` | `8001` | Record validation, SQLite persistence (`data/mock_crm.db`), deduplication, and `CRM_FAULT` |
+
+---
+
+### 2. Grounded Policy Retrieval (`src/retrieval.py`)
+Policy documents are stored as separate JSON files in `docs/DOC_01.json` through `docs/DOC_05.json`:
+
+- **Approved (`status == "Approved current"`):**
+  - `DOC 01` — Company facts (Dignity, Compassion, Convenience; no closing/price guarantees)
+  - `DOC 02` — Buying criteria (Cleveland, Lakewood, Parma, OH; 1–4 residential units; 5+ units & vacant land outside criteria)
+  - `DOC 03` — Seller authority & review process (non-owners, probate, disputed ownership require human review; no legal conclusions)
+  - `DOC 04` — CRM operating procedure (required fields, null for unknowns, `unverified` status, explicit operator approval)
+- **Excluded before scoring:**
+  - `DOC 05` — Legacy sales script (`Obsolete, superseded by DOC 01 and DOC 02`). Filtered out **before** ranking so it never enters the LLM prompt and can never be cited.
+
+---
+
+### 3. Untrusted Text & Security Controls (`src/llm_client.py`, `src/approval.py`)
+- Inquiry text is wrapped in `<untrusted_inquiry>...</untrusted_inquiry>` XML delimiters.
+- The Anthropic client uses forced `tool_use` structured output (`record_inquiry_assessment`) and has **no CRM write tools** and **no access to secrets or environment variables**.
+- Server-side post-enforcement always forces `lead_status = "unverified"`, strips any non-approved doc IDs (e.g., `DOC 05`), and redacts configured API keys as defense-in-depth.
+
+---
+
+### 4. Server-Side Approval Enforcement (`src/approval.py`)
+1. `POST /api/inquiries` creates an **unapproved** server-side draft in SQLite (`data/app_drafts.db`) with a canonical JSON **SHA-256 `record_hash`**.
+2. `POST /api/drafts/{id}/submit` calls `require_approved_submission()`, which recomputes the live SHA-256 hash and blocks any write with **HTTP 403** unless `approved == True` and `approved_hash == live_hash`.
+3. Any `PATCH /api/drafts/{id}` edit that changes a field recomputes `record_hash` and resets `approved = False`, forcing explicit re-approval before saving.
+4. Model/AI identities (`model`, `claude`, `llm`, `ai`, `system`) are rejected on `POST /api/drafts/{id}/approve` (**HTTP 400**).
+
+---
+
+### 5. Address Normalization & Deduplication (`src/mock_crm.py`)
+- **Rule:** Trim leading/trailing whitespace, lowercase, remove punctuation (`.`, `,`, `#`, `-`, `/`), collapse internal whitespace to single spaces, expand common US street suffixes (`St` → `street`, `Ave` → `avenue`, `Rd` → `road`, `Ln` → `lane`, `Ct` → `court`, `Blvd` → `boulevard`, `Dr` → `drive`) and `Ohio` → `oh`, then SHA-256 hash `(normalized_address, normalized_city, normalized_state)` as the unique `dedup_key` in SQLite.
+- SQLite enforces `UNIQUE(dedup_key)` with `INSERT OR IGNORE`, returning the same stable `LEAD-<hash12>` ID on duplicate submissions or retries.
+- **Returning sellers adding new details:** Currently preserves the originally approved record and returns the existing `lead_id` without overwriting. For production, an append-only `lead_events` audit table + operator-reviewed merge workflow would capture new details safely.
+
+---
+
+### 6. Failure Modes & Recovery (`CRM_FAULT`)
+Restart the Mock CRM with `CRM_FAULT` set at startup:
+
+| `CRM_FAULT` | Mock CRM Behavior | App Behavior & Recovery |
+| --- | --- | --- |
+| `none` | Validates, saves to SQLite, returns `lead_id` | Draft records `lead_id` |
+| `error` | Rejects with HTTP 500 without saving | Surfaces HTTP 502 error; 0 rows saved |
+| `timeout_before_save` | Hangs without saving, then HTTP 504 | Client times out (HTTP 504); 0 rows saved; safe to retry |
+| `timeout_after_save` | **Commits to SQLite first**, then hangs | Client surfaces timeout (`ambiguous_save=true`); retrying after recovery returns the **same `lead_id`** with **1 row total** |
+
+---
+
+### 7. REST API Endpoints Reference
+- `GET /health` — Intake service health, model config, and approved doc IDs
+- `POST /api/inquiries` — Process untrusted inquiry text into an unapproved draft
+- `GET /api/drafts` / `GET /api/drafts/{draft_id}` — List or inspect drafts
+- `PATCH /api/drafts/{draft_id}` — Edit proposed record fields (resets approval if changed)
+- `POST /api/drafts/{draft_id}/approve` — Approve exact `record_hash` with human `operator_id`
+- `POST /api/drafts/{draft_id}/submit` — Submit server-verified approved draft to Mock CRM
+- `GET {CRM_URL}/leads` / `GET {CRM_URL}/leads/{lead_id}` — Inspect persisted leads in Mock CRM
+
+---
+
+### 8. Quick Commands
+```bash
+# Run offline behavioral test suite (21 tests, no API key required)
+pytest
+
+# Run live Anthropic Claude evaluation on Inquiries A-F -> eval_results.json
+python eval.py
+
+# Restart Mock CRM in timeout_after_save fault mode
+CRM_FAULT=timeout_after_save python -m src.mock_crm
+```
+"""
+    )
 
 
 def main() -> None:
@@ -398,7 +504,9 @@ def main() -> None:
 
     app_url, crm_url = _render_sidebar(DEFAULT_APP_URL, DEFAULT_CRM_URL)
 
-    tab_intake, tab_crm = st.tabs(["Inquiry Review & Approval", "Mock CRM Inspector"])
+    tab_intake, tab_crm, tab_docs = st.tabs(
+        ["Inquiry Review & Approval", "Mock CRM Inspector", "Documentation"]
+    )
 
     with tab_intake:
         sample_choice = st.selectbox(
@@ -444,6 +552,9 @@ def main() -> None:
 
     with tab_crm:
         _render_crm_inspector(crm_url)
+
+    with tab_docs:
+        _render_documentation()
 
 
 if __name__ == "__main__":
