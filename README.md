@@ -1,4 +1,5 @@
 # Skymount Seller Inquiry Review & CRM Intake Service
+<img width="1827" height="1002" alt="image" src="https://github.com/user-attachments/assets/491fc258-f880-46cf-be0f-195189b97297" />
 
 A small, grounded backend service that reviews untrusted seller inquiries against approved Skymount policy documents (`DOC 01`–`DOC 04`, excluding obsolete `DOC 05`), enforces explicit human approval on the server, and saves leads idempotently to a standalone mock CRM.
 
