@@ -25,6 +25,35 @@ streamlit run streamlit_app.py
 
 The Streamlit UI is a thin HTTP client over `/api/*` and `/leads` — all approval checks, hashing, and CRM writes remain strictly enforced on the server.
 
+### Streamable HTTP MCP Server for Claude
+
+Start the MCP server (port `8002`, endpoint `http://127.0.0.1:8002/mcp`):
+
+```bash
+python -m src.mcp_server
+```
+
+Connect Claude Code:
+
+```bash
+claude mcp add --transport http skymount-intake http://127.0.0.1:8002/mcp
+```
+
+Or add to Claude Desktop / MCP JSON config:
+
+```json
+{
+  "mcpServers": {
+    "skymount-intake": {
+      "type": "http",
+      "url": "http://127.0.0.1:8002/mcp"
+    }
+  }
+}
+```
+
+**Security boundary:** No `approve_draft` tool is exposed over MCP. Claude can search approved policies, review inquiries into unapproved drafts, edit drafts (which resets approval), inspect CRM leads, and submit a draft *only* after a human operator has explicitly approved its exact `record_hash`.
+
 ## Run Automated Tests (Offline, No API Key Required)
 
 ```bash

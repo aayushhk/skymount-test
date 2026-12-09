@@ -26,6 +26,9 @@ DEFAULT_APP_PORT = 8000
 DEFAULT_CRM_HOST = "127.0.0.1"
 DEFAULT_CRM_PORT = 8001
 DEFAULT_CRM_BASE_URL = f"http://{DEFAULT_CRM_HOST}:{DEFAULT_CRM_PORT}"
+DEFAULT_MCP_HOST = "127.0.0.1"
+DEFAULT_MCP_PORT = 8002
+DEFAULT_APP_BASE_URL = f"http://{DEFAULT_APP_HOST}:{DEFAULT_APP_PORT}"
 DEFAULT_CRM_TIMEOUT_SECONDS = 3.0
 DEFAULT_CRM_FAULT = "none"
 DEFAULT_CRM_FAULT_DELAY_SECONDS = 6.0
@@ -43,6 +46,7 @@ class Settings:
     anthropic_api_key: str = ""
     app_host: str = DEFAULT_APP_HOST
     app_port: int = DEFAULT_APP_PORT
+    app_base_url: str = DEFAULT_APP_BASE_URL
     app_db_path: Path = DEFAULT_APP_DB_PATH
     docs_dir: Path = DEFAULT_DOCS_DIR
     crm_base_url: str = DEFAULT_CRM_BASE_URL
@@ -52,6 +56,8 @@ class Settings:
     crm_db_path: Path = DEFAULT_CRM_DB_PATH
     crm_fault: str = DEFAULT_CRM_FAULT
     crm_fault_delay_seconds: float = DEFAULT_CRM_FAULT_DELAY_SECONDS
+    mcp_host: str = DEFAULT_MCP_HOST
+    mcp_port: int = DEFAULT_MCP_PORT
 
     def validate(self) -> None:
         if self.model_provider not in VALID_MODEL_PROVIDERS:
@@ -101,6 +107,7 @@ def load_settings(*, load_dotenv_file: bool = True) -> Settings:
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY", "").strip(),
         app_host=os.getenv("APP_HOST", DEFAULT_APP_HOST).strip(),
         app_port=_parse_int("APP_PORT", DEFAULT_APP_PORT),
+        app_base_url=os.getenv("APP_BASE_URL", DEFAULT_APP_BASE_URL).strip().rstrip("/"),
         app_db_path=Path(os.getenv("APP_DB_PATH", str(DEFAULT_APP_DB_PATH))),
         docs_dir=Path(os.getenv("DOCS_DIR", str(DEFAULT_DOCS_DIR))),
         crm_base_url=os.getenv("CRM_BASE_URL", DEFAULT_CRM_BASE_URL).strip().rstrip("/"),
@@ -112,6 +119,8 @@ def load_settings(*, load_dotenv_file: bool = True) -> Settings:
         crm_fault_delay_seconds=_parse_float(
             "CRM_FAULT_DELAY_SECONDS", DEFAULT_CRM_FAULT_DELAY_SECONDS
         ),
+        mcp_host=os.getenv("MCP_HOST", DEFAULT_MCP_HOST).strip(),
+        mcp_port=_parse_int("MCP_PORT", DEFAULT_MCP_PORT),
     )
     settings.validate()
     return settings
