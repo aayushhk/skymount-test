@@ -423,8 +423,6 @@ def _render_documentation() -> None:
     st.subheader("Skymount Intake Service Documentation")
     st.markdown(
         """
-### Explain Like I'm 5: How This App Works (Start Here!)
-
 Imagine Skymount is a **friendly house-buying team** with three helpers:
 
 1. **The Librarian (Policy Reader):** Reads only the **current, approved rulebooks** (`DOC 01`–`DOC 04`) and throws the **old, outdated rulebook (`DOC 05`) in the trash** before anyone can read it.
