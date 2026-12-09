@@ -15,6 +15,16 @@ python -m src.app             # Terminal 2: starts Intake App on http://127.0.0.
 
 Open `http://127.0.0.1:8000/` for the bare HTML operator UI, or call the JSON API under `/api/*`.
 
+### Optional Streamlit Operator UI
+
+In a third terminal (with the Mock CRM and Intake API running):
+
+```bash
+streamlit run streamlit_app.py
+```
+
+The Streamlit UI is a thin HTTP client over `/api/*` and `/leads` — all approval checks, hashing, and CRM writes remain strictly enforced on the server.
+
 ## Run Automated Tests (Offline, No API Key Required)
 
 ```bash
